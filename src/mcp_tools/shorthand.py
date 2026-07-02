@@ -486,6 +486,11 @@ FILE_OP_FIELDS: Dict[str, FieldList] = {
     "switch": [
         ("drawing_name", True, None),
     ],
+    "layouts": [],
+    "plot": [
+        ("layout_name", True, None),
+        ("filename", False, None),
+    ],
 }
 
 

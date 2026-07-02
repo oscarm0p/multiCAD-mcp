@@ -11,6 +11,8 @@ SHORTHAND FORMAT (one per line):
     close|save_changes            → close|true
     list                          → list
     switch|drawing_name           → switch|floor_plan.dwg
+    layouts                       → layouts
+    plot|layout_name|filename     → plot|Presentation1|Presentation1.pdf
 """
 
 import json
@@ -151,6 +153,33 @@ def _switch(spec: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _layouts(spec: Dict[str, Any]) -> Dict[str, Any]:
+    """List paper space layout (presentation) names in the drawing.
+
+    Args:
+        spec: Operation spec (no required keys).
+
+    Returns:
+        Dict with keys: success (bool), count (int), layouts (list).
+    """
+    layouts = get_current_adapter().list_layouts()
+    return {"success": True, "count": len(layouts), "layouts": layouts}
+
+
+def _plot(spec: Dict[str, Any]) -> Dict[str, Any]:
+    """Plot (export) a paper space layout to PDF.
+
+    Args:
+        spec: Operation spec with keys: layout_name (str), filename (str, optional).
+
+    Returns:
+        Dict with keys: success (bool), layout (str), path (str) or error (str).
+    """
+    layout_name = spec["layout_name"]
+    filename = spec.get("filename", "")
+    return get_current_adapter().plot_layout(layout_name, filename)
+
+
 # Dispatch table: action -> (handler, required_fields)
 FILE_DISPATCH: Dict[str, Tuple[Callable, List[str]]] = {
     "save": (_save, []),
@@ -158,6 +187,8 @@ FILE_DISPATCH: Dict[str, Tuple[Callable, List[str]]] = {
     "close": (_close, []),
     "list": (_list, []),
     "switch": (_switch, ["drawing_name"]),
+    "layouts": (_layouts, []),
+    "plot": (_plot, ["layout_name"]),
 }
 
 
@@ -202,14 +233,23 @@ def register_file_tools(mcp):
                 close|save_changes            → close|true
                 list                          → list
                 switch|drawing_name           → switch|floor_plan.dwg
+                layouts                       → layouts
+                plot|layout_name|filename     → plot|Presentation1|Presentation1.pdf
 
                 "format" = "dwg" (default), "dxf", "pdf"
                 "save_changes" = true/false (default: false)
+                "layouts" lists paper space layout/presentation names (excludes Model)
+                "plot" exports a layout to PDF using its page setup (paper size,
+                    plot area, plot style) through the built-in PDF driver.
+                    "filename" defaults to "{layout_name}.pdf", saved under the
+                    configured output directory's "sheets" folder.
 
                 Example:
                     save|backup.dwg
                     new
                     switch|floor_plan.dwg
+                    layouts
+                    plot|Presentation1
 
                 JSON format also supported for backwards compatibility.
 

@@ -1,16 +1,21 @@
 """
 File mixin for AutoCAD adapter.
 
-Handles file operations (save, open, close, new, switch).
+Handles file operations (save, open, close, new, switch, plot/print layouts).
 """
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Dict, List
 
 from core import get_config
 
 logger = logging.getLogger(__name__)
+
+# Built-in plot driver AutoCAD-family applications ship for PDF output.
+# Passed explicitly to PlotToFile so output is always a real PDF regardless
+# of what physical/virtual printer a layout's page setup currently targets.
+DEFAULT_PDF_PLOT_CONFIG = "DWG To PDF.pc3"
 
 
 class FileMixin:
@@ -278,3 +283,95 @@ class FileMixin:
         except Exception as e:
             logger.error(f"Failed to close drawing: {e}")
             return False
+
+    def list_layouts(self) -> List[str]:
+        """List paper space layout (presentation) names in the drawing.
+
+        Excludes "Model" space, which AutoCAD always includes in the
+        Layouts collection alongside the actual paper space layouts.
+
+        Returns:
+            List of layout names, in their tab order.
+        """
+        try:
+            document = self._get_document("list_layouts")
+            layouts = []
+            for layout in document.Layouts:
+                name = str(layout.Name)
+                if name.lower() != "model":
+                    layouts.append(name)
+            return layouts
+        except Exception as e:
+            logger.error(f"Failed to list layouts: {e}")
+            return []
+
+    def plot_layout(
+        self,
+        layout_name: str,
+        filename: str = "",
+        plot_config: str = DEFAULT_PDF_PLOT_CONFIG,
+    ) -> Dict[str, Any]:
+        """Plot (export) a paper space layout to a PDF file.
+
+        Activates the named layout and plots it via IAcadPlot.PlotToFile,
+        explicitly passing a PDF plot driver so the output is always a real
+        PDF file regardless of what device the layout's page setup currently
+        targets (a printer, a different PC3, etc.) — only the paper size /
+        plot area / plot style from the layout's page setup are used.
+
+        Args:
+            layout_name: Name of the paper space layout/tab to plot
+            filename: Output PDF filename (default: "{layout_name}.pdf",
+                saved to the configured output directory's "sheets" folder)
+            plot_config: PC3 plot configuration to plot through (default:
+                the built-in "DWG To PDF.pc3" driver)
+
+        Returns:
+            Dictionary with keys:
+            - success (bool)
+            - layout (str)
+            - path (str, if successful)
+            - error (str, if unsuccessful)
+        """
+        try:
+            document = self._get_document("plot_layout")
+
+            target_layout = None
+            for layout in document.Layouts:
+                if str(layout.Name) == layout_name:
+                    target_layout = layout
+                    break
+
+            if target_layout is None:
+                available = self.list_layouts()
+                return {
+                    "success": False,
+                    "layout": layout_name,
+                    "error": (
+                        f"Layout '{layout_name}' not found. "
+                        f"Available: {', '.join(available)}"
+                    ),
+                }
+
+            # PlotToFile plots the ACTIVE layout, so it must be activated first
+            document.ActiveLayout = target_layout
+
+            save_filename = filename or f"{layout_name}.pdf"
+            if not save_filename.lower().endswith(".pdf"):
+                save_filename = f"{save_filename}.pdf"
+            final_path = self.resolve_export_path(save_filename, "sheets")
+
+            plot = document.Plot
+            try:
+                plot.QuietErrorMode = True
+            except Exception as e:
+                logger.debug(f"Could not set QuietErrorMode: {e}")
+
+            plot.PlotToFile(final_path, plot_config)
+
+            logger.info(f"Plotted layout '{layout_name}' to {final_path}")
+            return {"success": True, "layout": layout_name, "path": final_path}
+
+        except Exception as e:
+            logger.error(f"Failed to plot layout '{layout_name}': {e}")
+            return {"success": False, "layout": layout_name, "error": str(e)}

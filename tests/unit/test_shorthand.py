@@ -533,6 +533,23 @@ class TestFileOpShorthand:
         assert result["action"] == "switch"
         assert result["drawing_name"] == "floor_plan.dwg"
 
+    def test_layouts(self):
+        """Test layouts."""
+        result = parse_file_op_shorthand("layouts")
+        assert result["action"] == "layouts"
+
+    def test_plot_basic(self):
+        """Test plot with just a layout name."""
+        result = parse_file_op_shorthand("plot|Presentation1")
+        assert result["action"] == "plot"
+        assert result["layout_name"] == "Presentation1"
+
+    def test_plot_with_filename(self):
+        """Test plot with an explicit output filename."""
+        result = parse_file_op_shorthand("plot|Presentation1|out.pdf")
+        assert result["layout_name"] == "Presentation1"
+        assert result["filename"] == "out.pdf"
+
 
 # ========== Edge Cases ==========
 

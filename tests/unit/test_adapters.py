@@ -1589,5 +1589,125 @@ class TestAddDimension:
             assert handle == "D5"
 
 
+class TestListLayouts:
+    """Test suite for FileMixin.list_layouts."""
+
+    def test_excludes_model_space(self):
+        """Test that 'Model' is filtered out of the returned layout names."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_model = MagicMock()
+        mock_model.Name = "Model"
+        mock_layout1 = MagicMock()
+        mock_layout1.Name = "Presentation1"
+        mock_layout2 = MagicMock()
+        mock_layout2.Name = "Presentation2"
+        mock_doc.Layouts = [mock_model, mock_layout1, mock_layout2]
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            layouts = adapter.list_layouts()
+
+            assert layouts == ["Presentation1", "Presentation2"]
+
+    def test_returns_empty_list_on_error(self):
+        """Test that errors are swallowed and an empty list is returned."""
+        adapter = AutoCADAdapter("autocad")
+
+        with patch.object(
+            adapter, "_get_document", side_effect=Exception("No document")
+        ):
+            layouts = adapter.list_layouts()
+
+            assert layouts == []
+
+
+class TestPlotLayout:
+    """Test suite for FileMixin.plot_layout."""
+
+    def test_plot_layout_success(self):
+        """Test successful plot activates the layout and calls PlotToFile."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_layout = MagicMock()
+        mock_layout.Name = "Presentation1"
+        mock_doc.Layouts = [mock_layout]
+        mock_plot = MagicMock()
+        mock_doc.Plot = mock_plot
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc), \
+             patch.object(
+                 adapter, "resolve_export_path",
+                 return_value="/out/sheets/Presentation1.pdf",
+             ):
+
+            result = adapter.plot_layout("Presentation1")
+
+            assert result["success"] is True
+            assert result["layout"] == "Presentation1"
+            assert result["path"] == "/out/sheets/Presentation1.pdf"
+            assert mock_doc.ActiveLayout is mock_layout
+            mock_plot.PlotToFile.assert_called_once_with(
+                "/out/sheets/Presentation1.pdf", "DWG To PDF.pc3"
+            )
+
+    def test_plot_layout_not_found(self):
+        """Test that a missing layout name returns a clear error, not an exception."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_layout = MagicMock()
+        mock_layout.Name = "Presentation1"
+        mock_doc.Layouts = [mock_layout]
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            result = adapter.plot_layout("DoesNotExist")
+
+            assert result["success"] is False
+            assert "not found" in result["error"].lower()
+            assert "Presentation1" in result["error"]
+
+    def test_plot_layout_default_filename(self):
+        """Test that the default output filename is '{layout_name}.pdf'."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_layout = MagicMock()
+        mock_layout.Name = "Presentation2"
+        mock_doc.Layouts = [mock_layout]
+        mock_doc.Plot = MagicMock()
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc), \
+             patch.object(
+                 adapter, "resolve_export_path"
+             ) as mock_resolve:
+            mock_resolve.return_value = "/out/sheets/Presentation2.pdf"
+
+            adapter.plot_layout("Presentation2")
+
+            mock_resolve.assert_called_once_with("Presentation2.pdf", "sheets")
+
+    def test_plot_layout_exception_does_not_raise(self):
+        """Test that a PlotToFile failure is captured, not raised."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_layout = MagicMock()
+        mock_layout.Name = "Presentation1"
+        mock_doc.Layouts = [mock_layout]
+        mock_plot = MagicMock()
+        mock_plot.PlotToFile.side_effect = Exception("Plot device error")
+        mock_doc.Plot = mock_plot
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc), \
+             patch.object(adapter, "resolve_export_path", return_value="/out/x.pdf"):
+
+            result = adapter.plot_layout("Presentation1")
+
+            assert result["success"] is False
+            assert "Plot device error" in result["error"]
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

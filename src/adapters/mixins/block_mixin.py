@@ -805,19 +805,30 @@ class BlockMixin:
                     f"Failed to set field on attribute '{tag}': {e}",
                 )
 
-            # Force field evaluation and regen so the value shows immediately.
-            # "_ALL" (not "ALL") is required for locale independence: selection
-            # keywords, like command names, need the underscore prefix or they
-            # silently fail to match on non-English CAD locales.
-            try:
-                document.SendCommand("_-UPDATEFIELD\n_ALL\n\n")
-            except Exception as e:
-                logger.debug(f"UPDATEFIELD command failed: {e}")
-
+            # Force field evaluation so the value shows immediately.
+            #
+            # Regen() is a synchronous COM call and reliably re-evaluates fields
+            # when FIELDEVAL includes the "on regen" bit (16), which is part of
+            # the default FIELDEVAL=31. It must run BEFORE the SendCommand below:
+            # SendCommand only queues keystrokes into the command line for later
+            # processing, so calling a synchronous COM method right after it can
+            # interrupt/clear the pending command before it executes, leaving
+            # "_-UPDATEFIELD" un-run. Doing Regen first sidesteps that race and
+            # covers the default configuration on its own.
             try:
                 document.Regen(1)  # acAllViewports
             except Exception as e:
                 logger.debug(f"Regen failed: {e}")
+
+            # Best-effort fallback for drawings where FIELDEVAL doesn't include
+            # the regen bit: explicitly force-update all fields. "_ALL" (not
+            # "ALL") is required for locale independence: selection keywords,
+            # like command names, need the underscore prefix or they silently
+            # fail to match on non-English CAD locales.
+            try:
+                document.SendCommand("_-UPDATEFIELD\n_ALL\n\n")
+            except Exception as e:
+                logger.debug(f"UPDATEFIELD command failed: {e}")
 
             logger.info(
                 f"Set field '{field_type_lower}' on attribute '{tag}' of block "

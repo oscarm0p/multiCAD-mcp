@@ -1143,5 +1143,282 @@ class TestBlockCreation:
         assert result is not None
 
 
+class TestSetFieldAttr:
+    """Test suite for BlockMixin.set_field_attr (AutoCAD Fields on attributes)."""
+
+    def _make_attr(self, tag: str):
+        attr = MagicMock()
+        attr.TagString = tag
+        return attr
+
+    def test_set_field_area_success(self):
+        """Test setting an area field with a source_handle."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_block_ref = MagicMock()
+        mock_source = MagicMock()
+        mock_attr = self._make_attr("AREA")
+
+        mock_block_ref.HasAttributes = True
+        mock_block_ref.GetAttributes.return_value = [mock_attr]
+        mock_source.ObjectID = 12345
+
+        mock_doc.HandleToObject.side_effect = [mock_block_ref, mock_source]
+
+        with patch.object(adapter, "_validate_connection"), \
+             patch.object(adapter, "_get_document", return_value=mock_doc):
+
+            result = adapter.set_field_attr(
+                handle="A1B2C3",
+                tag="area",
+                field_type="area",
+                source_handle="D4E5F6",
+            )
+
+            assert result["success"] is True
+            assert result["handle"] == "A1B2C3"
+            assert result["tag"] == "area"
+            assert result["field_type"] == "area"
+            assert result["source_handle"] == "D4E5F6"
+            assert "12345" in result["field_string"]
+            assert "AcObjProp" in result["field_string"]
+
+            mock_attr.SetTextString.assert_called_once_with(result["field_string"])
+            mock_doc.SendCommand.assert_called_once()
+            mock_doc.Regen.assert_called_once_with(1)
+
+    def test_set_field_perimeter_and_length(self):
+        """Test perimeter and length field types build distinct templates."""
+        adapter = AutoCADAdapter("autocad")
+
+        for field_type in ("perimeter", "length"):
+            mock_doc = MagicMock()
+            mock_block_ref = MagicMock()
+            mock_source = MagicMock()
+            mock_attr = self._make_attr("TAG1")
+
+            mock_block_ref.HasAttributes = True
+            mock_block_ref.GetAttributes.return_value = [mock_attr]
+            mock_source.ObjectID = 999
+
+            mock_doc.HandleToObject.side_effect = [mock_block_ref, mock_source]
+
+            with patch.object(adapter, "_validate_connection"), \
+                 patch.object(adapter, "_get_document", return_value=mock_doc):
+
+                result = adapter.set_field_attr(
+                    handle="A1",
+                    tag="TAG1",
+                    field_type=field_type,
+                    source_handle="B2",
+                )
+
+                assert result["success"] is True
+                assert result["field_type"] == field_type
+                assert field_type.capitalize() in result["field_string"] or \
+                    "Perimeter" in result["field_string"] or \
+                    "Length" in result["field_string"]
+
+    def test_set_field_date_success_no_source_needed(self):
+        """Test setting a date field does not require source_handle."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_block_ref = MagicMock()
+        mock_attr = self._make_attr("FECHA")
+
+        mock_block_ref.HasAttributes = True
+        mock_block_ref.GetAttributes.return_value = [mock_attr]
+
+        mock_doc.HandleToObject.return_value = mock_block_ref
+
+        with patch.object(adapter, "_validate_connection"), \
+             patch.object(adapter, "_get_document", return_value=mock_doc):
+
+            result = adapter.set_field_attr(
+                handle="A1B2C3",
+                tag="FECHA",
+                field_type="date",
+            )
+
+            assert result["success"] is True
+            assert result["source_handle"] is None
+            assert "AcVar" in result["field_string"]
+            # Only one HandleToObject call (block ref), no source lookup
+            mock_doc.HandleToObject.assert_called_once_with("A1B2C3")
+
+    def test_set_field_filename_success(self):
+        """Test setting a filename field."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_block_ref = MagicMock()
+        mock_attr = self._make_attr("ARCHIVO")
+
+        mock_block_ref.HasAttributes = True
+        mock_block_ref.GetAttributes.return_value = [mock_attr]
+        mock_doc.HandleToObject.return_value = mock_block_ref
+
+        with patch.object(adapter, "_validate_connection"), \
+             patch.object(adapter, "_get_document", return_value=mock_doc):
+
+            result = adapter.set_field_attr(
+                handle="A1B2C3",
+                tag="ARCHIVO",
+                field_type="filename",
+            )
+
+            assert result["success"] is True
+            assert "Dwgname" in result["field_string"]
+
+    def test_set_field_unsupported_type_raises(self):
+        """Test that an unknown field_type raises InvalidParameterError."""
+        from core.exceptions import InvalidParameterError
+
+        adapter = AutoCADAdapter("autocad")
+        mock_doc = MagicMock()
+
+        with patch.object(adapter, "_validate_connection"), \
+             patch.object(adapter, "_get_document", return_value=mock_doc):
+
+            with pytest.raises(InvalidParameterError):
+                adapter.set_field_attr(
+                    handle="A1B2C3",
+                    tag="AREA",
+                    field_type="volume",
+                )
+
+    def test_set_field_missing_source_handle_raises(self):
+        """Test that area/perimeter/length without source_handle raises."""
+        from core.exceptions import InvalidParameterError
+
+        adapter = AutoCADAdapter("autocad")
+        mock_doc = MagicMock()
+
+        with patch.object(adapter, "_validate_connection"), \
+             patch.object(adapter, "_get_document", return_value=mock_doc):
+
+            with pytest.raises(InvalidParameterError):
+                adapter.set_field_attr(
+                    handle="A1B2C3",
+                    tag="AREA",
+                    field_type="area",
+                )
+
+    def test_set_field_block_not_found_raises(self):
+        """Test that a missing block reference raises CADOperationError."""
+        from core.exceptions import CADOperationError
+
+        adapter = AutoCADAdapter("autocad")
+        mock_doc = MagicMock()
+        mock_doc.HandleToObject.side_effect = Exception("Invalid handle")
+
+        with patch.object(adapter, "_validate_connection"), \
+             patch.object(adapter, "_get_document", return_value=mock_doc):
+
+            with pytest.raises(CADOperationError) as exc_info:
+                adapter.set_field_attr(
+                    handle="BADHANDLE",
+                    tag="AREA",
+                    field_type="date",
+                )
+
+            assert "not found" in str(exc_info.value).lower()
+
+    def test_set_field_no_attributes_raises(self):
+        """Test that a block with no attributes raises CADOperationError."""
+        from core.exceptions import CADOperationError
+
+        adapter = AutoCADAdapter("autocad")
+        mock_doc = MagicMock()
+        mock_block_ref = MagicMock()
+        mock_block_ref.HasAttributes = False
+        mock_doc.HandleToObject.return_value = mock_block_ref
+
+        with patch.object(adapter, "_validate_connection"), \
+             patch.object(adapter, "_get_document", return_value=mock_doc):
+
+            with pytest.raises(CADOperationError) as exc_info:
+                adapter.set_field_attr(
+                    handle="A1B2C3",
+                    tag="AREA",
+                    field_type="date",
+                )
+
+            assert "no attributes" in str(exc_info.value).lower()
+
+    def test_set_field_tag_not_found_raises(self):
+        """Test that a non-existent TAG raises CADOperationError."""
+        from core.exceptions import CADOperationError
+
+        adapter = AutoCADAdapter("autocad")
+        mock_doc = MagicMock()
+        mock_block_ref = MagicMock()
+        mock_block_ref.HasAttributes = True
+        mock_block_ref.GetAttributes.return_value = [self._make_attr("OTHERTAG")]
+        mock_doc.HandleToObject.return_value = mock_block_ref
+
+        with patch.object(adapter, "_validate_connection"), \
+             patch.object(adapter, "_get_document", return_value=mock_doc):
+
+            with pytest.raises(CADOperationError) as exc_info:
+                adapter.set_field_attr(
+                    handle="A1B2C3",
+                    tag="MISSING",
+                    field_type="date",
+                )
+
+            assert "not found" in str(exc_info.value).lower()
+
+    def test_set_field_source_entity_not_found_raises(self):
+        """Test that a missing source entity raises CADOperationError."""
+        from core.exceptions import CADOperationError
+
+        adapter = AutoCADAdapter("autocad")
+        mock_doc = MagicMock()
+        mock_block_ref = MagicMock()
+        mock_block_ref.HasAttributes = True
+        mock_block_ref.GetAttributes.return_value = [self._make_attr("AREA")]
+
+        mock_doc.HandleToObject.side_effect = [
+            mock_block_ref,
+            Exception("Invalid source handle"),
+        ]
+
+        with patch.object(adapter, "_validate_connection"), \
+             patch.object(adapter, "_get_document", return_value=mock_doc):
+
+            with pytest.raises(CADOperationError) as exc_info:
+                adapter.set_field_attr(
+                    handle="A1B2C3",
+                    tag="AREA",
+                    field_type="area",
+                    source_handle="BADSOURCE",
+                )
+
+            assert "source entity" in str(exc_info.value).lower()
+
+    def test_set_field_tag_case_insensitive(self):
+        """Test that tag matching is case-insensitive."""
+        adapter = AutoCADAdapter("autocad")
+        mock_doc = MagicMock()
+        mock_block_ref = MagicMock()
+        mock_block_ref.HasAttributes = True
+        mock_block_ref.GetAttributes.return_value = [self._make_attr("Area")]
+        mock_doc.HandleToObject.return_value = mock_block_ref
+
+        with patch.object(adapter, "_validate_connection"), \
+             patch.object(adapter, "_get_document", return_value=mock_doc):
+
+            result = adapter.set_field_attr(
+                handle="A1B2C3",
+                tag="area",
+                field_type="filename",
+            )
+
+            assert result["success"] is True
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

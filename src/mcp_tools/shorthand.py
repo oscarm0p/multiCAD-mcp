@@ -414,6 +414,12 @@ BLOCK_OP_FIELDS: Dict[str, FieldList] = {
         ("handle", True, None),
         ("attributes", True, None),  # JSON string: {"TAG": "value"}
     ],
+    "set_field": [
+        ("handle", True, None),
+        ("tag", True, None),
+        ("field_type", True, None),  # area, perimeter, length, date, filename
+        ("source_handle", False, None),  # required for area/perimeter/length
+    ],
 }
 
 

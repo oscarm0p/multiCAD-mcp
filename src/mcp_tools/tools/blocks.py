@@ -11,6 +11,7 @@ SHORTHAND FORMAT (one per line):
     create|name|handles|point|description         → create|MyBlock|A1,B2|0,0|Desc
     get_attrs|handle                              → get_attrs|A1B2C3
     set_attrs|handle|attributes_json              → set_attrs|A1B2C3|{"TAG": "value"}
+    set_field|handle|tag|field_type|source_handle → set_field|A1B2C3|AREA|area|D4E5F6
 """
 
 import json
@@ -226,6 +227,32 @@ def _set_attrs(spec: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _set_field(spec: Dict[str, Any]) -> Dict[str, Any]:
+    """Set a dynamic AutoCAD Field on a block attribute.
+
+    Args:
+        spec: Operation spec with keys: handle (str), tag (str), field_type (str),
+            source_handle (str, optional; required for area/perimeter/length).
+
+    Returns:
+        Dict with keys: success (bool), handle, tag, field_type, source_handle,
+            field_string.
+    """
+    adapter = get_current_adapter()
+    handle = spec["handle"]
+    tag = spec["tag"]
+    field_type = spec["field_type"]
+    source_handle = spec.get("source_handle")
+
+    result = adapter.set_field_attr(
+        handle=handle,
+        tag=tag,
+        field_type=field_type,
+        source_handle=source_handle,
+    )
+    return result
+
+
 # Dispatch table: action -> (handler, required_fields)
 BLOCK_DISPATCH: Dict[str, Tuple[Callable, List[str]]] = {
     "create": (_create, ["block_name"]),
@@ -234,6 +261,7 @@ BLOCK_DISPATCH: Dict[str, Tuple[Callable, List[str]]] = {
     "info": (_info, ["block_name"]),
     "get_attrs": (_get_attrs, ["handle"]),
     "set_attrs": (_set_attrs, ["handle", "attributes"]),
+    "set_field": (_set_field, ["handle", "tag", "field_type"]),
 }
 
 
@@ -278,10 +306,14 @@ def register_block_tools(mcp) -> None:
                 create|name|handles|point|description         → create|MyBlock|A1,B2|0,0|Desc
                 get_attrs|handle                              → get_attrs|A1B2C3
                 set_attrs|handle|attributes_json              → set_attrs|A1B2C3|{"TAG": "value"}
+                set_field|handle|tag|field_type|source_handle → set_field|A1B2C3|AREA|area|D4E5F6
 
                 "include" = "info" (default), "references", or "both"
                 "handles" = comma-separated entity handles
                 "attributes_json" = JSON object with attribute tag -> value pairs
+                "field_type" = "area", "perimeter", "length", "date", or "filename"
+                "source_handle" = handle of the entity the field reads from
+                    (required for area/perimeter/length; omit for date/filename)
 
                 DEFAULTS: scale=1.0, rotation=0, layer=0, color=white, include=info
 
@@ -292,6 +324,8 @@ def register_block_tools(mcp) -> None:
                     insert|Door|30,20|1.0|0|walls|blue
                     get_attrs|A1B2C3
                     set_attrs|A1B2C3|{"INTENSIDAD": "25A", "POLOS": "4P"}
+                    set_field|A1B2C3|AREA|area|D4E5F6
+                    set_field|A1B2C3|FECHA|date
 
                 JSON format also supported for backwards compatibility.
 
@@ -362,7 +396,7 @@ def register_block_tools(mcp) -> None:
             try:
                 result = handler(spec)
                 results.append({"index": i, "action": action_lower, **result})
-                if action_lower in ("create", "insert"):
+                if action_lower in ("create", "insert", "set_field"):
                     has_mutations = True
             except Exception as e:
                 logger.error(f"Error in block op {i} ({action_lower}): {e}")

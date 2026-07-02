@@ -16,6 +16,25 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+# AutoCAD internal Field syntax templates.
+# {obj_id} is substituted with the numeric ObjectID of the source entity
+# (obtained via IAcadEntity.ObjectID), as required by the \_ObjId Field code.
+# Field types that reference a source object (area, perimeter, length) require
+# a source_handle; date and filename are drawing/system-level fields and do not.
+FIELD_TEMPLATES: Dict[str, str] = {
+    "area": '%<\\AcObjProp Object(%<\\_ObjId {obj_id}>%).Area \\f "%lu2%pr2%ct8[m²]">%',
+    "perimeter": (
+        '%<\\AcObjProp Object(%<\\_ObjId {obj_id}>%).Perimeter \\f "%lu2%pr2">%'
+    ),
+    "length": '%<\\AcObjProp Object(%<\\_ObjId {obj_id}>%).Length \\f "%lu2%pr2">%',
+    "date": '%<\\AcVar Date \\f "M/d/yyyy">%',
+    "filename": '%<\\AcVar Dwgname \\f "%s2">%',
+}
+
+# Field types whose template requires a source entity's ObjectID
+FIELD_TYPES_REQUIRING_SOURCE = {"area", "perimeter", "length"}
+
+
 class BlockMixin:
     """Mixin for block operations."""
 
@@ -673,3 +692,147 @@ class BlockMixin:
         except Exception as e:
             logger.error(f"Failed to set block attributes: {e}")
             return False
+
+    def set_field_attr(
+        self,
+        handle: str,
+        tag: str,
+        field_type: str,
+        source_handle: str | None = None,
+    ) -> Dict[str, Any]:
+        """Set a dynamic AutoCAD Field on a block attribute.
+
+        Fields are special strings that AutoCAD evaluates and keeps updated
+        automatically, e.g. linking an attribute's value to the area of a
+        polyline. This locates the block reference by handle, finds the
+        attribute by TAG, writes the internal Field syntax via
+        SetTextString, and forces an update (UPDATEFIELD + Regen) so the
+        value is evaluated immediately.
+
+        Args:
+            handle: Handle of the block reference containing the attribute
+            tag: Attribute TAG to set the field on (case-insensitive)
+            field_type: One of "area", "perimeter", "length", "date", "filename"
+            source_handle: Handle of the entity the field reads from. Required
+                for "area", "perimeter", and "length"; ignored for "date" and
+                "filename"
+
+        Returns:
+            Dictionary with operation status and details:
+            - success (bool)
+            - handle, tag, field_type, source_handle
+            - field_string: the raw Field syntax written to the attribute
+
+        Raises:
+            InvalidParameterError: If field_type is unsupported or source_handle
+                is missing when required
+            CADOperationError: If the block, attribute, or source entity cannot
+                be found, or the field could not be applied
+        """
+        try:
+            self._validate_connection()
+            document = self._get_document("set_field_attr")
+
+            field_type_lower = (field_type or "").lower()
+            if field_type_lower not in FIELD_TEMPLATES:
+                raise InvalidParameterError(
+                    "field_type",
+                    field_type,
+                    f"Unsupported field_type. Supported: "
+                    f"{', '.join(FIELD_TEMPLATES.keys())}",
+                )
+
+            needs_source = field_type_lower in FIELD_TYPES_REQUIRING_SOURCE
+            if needs_source and not source_handle:
+                raise InvalidParameterError(
+                    "source_handle",
+                    source_handle,
+                    f"field_type '{field_type_lower}' requires a source_handle",
+                )
+
+            # Locate the block reference by handle
+            try:
+                block_ref = document.HandleToObject(handle)
+            except Exception as e:
+                raise CADOperationError(
+                    "set_field_attr",
+                    f"Block reference with handle '{handle}' not found: {e}",
+                )
+
+            if not hasattr(block_ref, "HasAttributes") or not block_ref.HasAttributes:
+                raise CADOperationError(
+                    "set_field_attr",
+                    f"Block reference '{handle}' has no attributes",
+                )
+
+            # Find the attribute by TAG (case-insensitive)
+            tag_upper = str(tag).upper()
+            target_attr = None
+            for attr in block_ref.GetAttributes():
+                if str(attr.TagString).upper() == tag_upper:
+                    target_attr = attr
+                    break
+
+            if target_attr is None:
+                raise CADOperationError(
+                    "set_field_attr",
+                    f"Attribute tag '{tag}' not found on block reference '{handle}'",
+                )
+
+            # Build the Field string
+            if needs_source:
+                try:
+                    source_obj = document.HandleToObject(source_handle)
+                    obj_id = source_obj.ObjectID
+                except Exception as e:
+                    raise CADOperationError(
+                        "set_field_attr",
+                        f"Source entity with handle '{source_handle}' not found: {e}",
+                    )
+                field_string = FIELD_TEMPLATES[field_type_lower].format(obj_id=obj_id)
+            else:
+                field_string = FIELD_TEMPLATES[field_type_lower]
+
+            # Apply the field to the attribute
+            try:
+                target_attr.SetTextString(field_string)
+            except AttributeError:
+                # Some CAD variants may not expose SetTextString on attributes
+                target_attr.TextString = field_string
+            except Exception as e:
+                raise CADOperationError(
+                    "set_field_attr",
+                    f"Failed to set field on attribute '{tag}': {e}",
+                )
+
+            # Force field evaluation and regen so the value shows immediately
+            try:
+                document.SendCommand("_-UPDATEFIELD\nALL\n\n")
+            except Exception as e:
+                logger.debug(f"UPDATEFIELD command failed: {e}")
+
+            try:
+                document.Regen(1)  # acAllViewports
+            except Exception as e:
+                logger.debug(f"Regen failed: {e}")
+
+            logger.info(
+                f"Set field '{field_type_lower}' on attribute '{tag}' of block "
+                f"{handle}"
+                + (f" (source: {source_handle})" if needs_source else "")
+            )
+
+            return {
+                "success": True,
+                "handle": handle,
+                "tag": tag,
+                "field_type": field_type_lower,
+                "source_handle": source_handle,
+                "field_string": field_string,
+            }
+
+        except (CADOperationError, InvalidParameterError):
+            raise
+        except Exception as e:
+            logger.error(f"Failed to set field attribute: {e}")
+            raise CADOperationError("set_field_attr", str(e))

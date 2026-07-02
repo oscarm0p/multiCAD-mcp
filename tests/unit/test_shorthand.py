@@ -442,6 +442,29 @@ class TestBlockOpShorthand:
         assert result["insertion_point"] == "0,0"
         assert result["description"] == "Description"
 
+    def test_set_field_area_with_source(self):
+        """Test set_field for area with a source_handle."""
+        result = parse_block_op_shorthand("set_field|A1B2C3|AREA|area|D4E5F6")
+        assert result["action"] == "set_field"
+        assert result["handle"] == "A1B2C3"
+        assert result["tag"] == "AREA"
+        assert result["field_type"] == "area"
+        assert result["source_handle"] == "D4E5F6"
+
+    def test_set_field_date_without_source(self):
+        """Test set_field for date without a source_handle."""
+        result = parse_block_op_shorthand("set_field|A1B2C3|FECHA|date")
+        assert result["action"] == "set_field"
+        assert result["handle"] == "A1B2C3"
+        assert result["tag"] == "FECHA"
+        assert result["field_type"] == "date"
+        assert "source_handle" not in result
+
+    def test_set_field_filename(self):
+        """Test set_field for filename."""
+        result = parse_block_op_shorthand("set_field|A1B2C3|ARCHIVO|filename")
+        assert result["field_type"] == "filename"
+
 
 # ========== File Operations Tests ==========
 

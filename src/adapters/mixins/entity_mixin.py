@@ -64,6 +64,46 @@ class EntityMixin:
             logger.error(f"Failed to get entity properties: {e}")
             return {}
 
+    def get_entity_bounds(self, handle: str) -> Dict[str, Any]:
+        """Get the bounding box and center point of a drawing entity via COM.
+
+        Uses IAcadEntity.GetBoundingBox, which works for arbitrary entity
+        types (lines, polylines, circles, block references, etc.). This is
+        the standard way to get a usable interior point for placing labels
+        inside a shape, since there's no generic "centroid" property exposed
+        on entities.
+
+        Note: the bounding-box midpoint is NOT guaranteed to fall inside a
+        concave/irregular shape (e.g. an L-shaped room) — it is a reliable
+        interior point for convex or roughly-rectangular shapes only.
+
+        Args:
+            handle: The entity handle string as returned by AutoCAD COM.
+
+        Returns:
+            Dictionary with keys: handle, min_point (x, y, z), max_point
+            (x, y, z), center (x, y, z) — the midpoint of the bounding box.
+            Returns an empty dict if the entity cannot be accessed.
+        """
+        try:
+            document = self._get_document("get_entity_bounds")
+            entity = document.HandleToObject(handle)
+
+            min_point, max_point = entity.GetBoundingBox()
+            min_pt = tuple(min_point)
+            max_pt = tuple(max_point)
+            center = tuple((min_pt[i] + max_pt[i]) / 2 for i in range(3))
+
+            return {
+                "handle": handle,
+                "min_point": min_pt,
+                "max_point": max_pt,
+                "center": center,
+            }
+        except Exception as e:
+            logger.error(f"Failed to get entity bounds for {handle}: {e}")
+            return {}
+
     def set_entity_properties(self, handle: str, properties: Dict[str, Any]) -> bool:
         """Modify one or more properties of a drawing entity via COM.
 

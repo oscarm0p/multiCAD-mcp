@@ -13,6 +13,7 @@ SHORTHAND FORMAT (one per line):
     set_layer|handles|layer       → set_layer|A1|walls
     copy|handles                  → copy|A1,B2
     delete|handles                → delete|A1,B2
+    bounds|handle                 → bounds|A1B2
 """
 
 import json
@@ -278,6 +279,26 @@ def _paste(spec: Dict[str, Any]) -> Dict[str, Any]:
         return {"success": False, "error": str(e)}
 
 
+def _bounds(spec: Dict[str, Any]) -> Dict[str, Any]:
+    """Get the bounding box and center point of an entity.
+
+    Args:
+        spec: Operation spec with keys: handle (str).
+
+    Returns:
+        Dict with keys: success (bool), handle, min_point, max_point, center.
+    """
+    handle = spec["handle"]
+    result = get_current_adapter().get_entity_bounds(handle)
+    if not result:
+        return {
+            "success": False,
+            "handle": handle,
+            "error": f"Could not get bounds for entity '{handle}'",
+        }
+    return {"success": True, **result}
+
+
 def _delete(spec: Dict[str, Any]) -> Dict[str, Any]:
     """Delete entities by handle.
 
@@ -312,6 +333,7 @@ ENTITY_DISPATCH: Dict[str, Tuple[Callable, List[str]]] = {
     "copy": (_copy, ["handles"]),
     "paste": (_paste, ["base_point"]),
     "delete": (_delete, ["handles"]),
+    "bounds": (_bounds, ["handle"]),
 }
 
 
@@ -360,14 +382,19 @@ def register_entity_tools(mcp):
                 copy|handles                  → copy|A1,B2
                 paste|base_point              → paste|100,200
                 delete|handles                → delete|A1,B2
+                bounds|handle                 → bounds|A1B2
 
                 "handles" = comma-separated entity handles (e.g. "A1B2,C3D4")
                 "by" = "color", "layer", or "type"
+                "bounds" returns min_point, max_point, and center (bounding-box
+                midpoint) — a usable interior point for placing labels inside a
+                shape. Not guaranteed to fall inside concave/irregular shapes.
 
                 Example:
                     select|layer|walls
                     move|A1B2,C3D4|10|5
                     set_color|A1B2,C3D4|red
+                    bounds|A1B2
 
                 JSON format also supported for backwards compatibility.
 

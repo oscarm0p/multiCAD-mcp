@@ -285,6 +285,12 @@ class TestEntityOpShorthand:
         assert result["action"] == "paste"
         assert result["base_point"] == "100,200"
 
+    def test_bounds(self):
+        """Test bounds."""
+        result = parse_entity_op_shorthand("bounds|A1B2")
+        assert result["action"] == "bounds"
+        assert result["handle"] == "A1B2"
+
 
 class TestEntityOpsInput:
     """Tests for parse_entity_ops_input (multi-operation)."""

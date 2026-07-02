@@ -246,6 +246,9 @@ ENTITY_OP_FIELDS: Dict[str, FieldList] = {
     "delete": [
         ("handles", True, None),
     ],
+    "bounds": [
+        ("handle", True, None),
+    ],
 }
 
 

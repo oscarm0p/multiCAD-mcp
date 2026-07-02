@@ -1422,5 +1422,55 @@ class TestSetFieldAttr:
             assert result["success"] is True
 
 
+class TestGetEntityBounds:
+    """Test suite for EntityMixin.get_entity_bounds."""
+
+    def test_get_entity_bounds_success(self):
+        """Test that bounding box and center are computed correctly."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_entity = MagicMock()
+        mock_entity.GetBoundingBox.return_value = ((0.0, 0.0, 0.0), (40.0, 25.0, 0.0))
+        mock_doc.HandleToObject.return_value = mock_entity
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            result = adapter.get_entity_bounds("A1B2")
+
+            assert result["handle"] == "A1B2"
+            assert result["min_point"] == (0.0, 0.0, 0.0)
+            assert result["max_point"] == (40.0, 25.0, 0.0)
+            assert result["center"] == (20.0, 12.5, 0.0)
+
+    def test_get_entity_bounds_handle_not_found(self):
+        """Test that a missing entity returns an empty dict instead of raising."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_doc.HandleToObject.side_effect = Exception("Invalid handle")
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            result = adapter.get_entity_bounds("BADHANDLE")
+
+            assert result == {}
+
+    def test_get_entity_bounds_negative_coordinates(self):
+        """Test center calculation with a bounding box spanning negative values."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_entity = MagicMock()
+        mock_entity.GetBoundingBox.return_value = (
+            (-10.0, -5.0, 0.0),
+            (10.0, 5.0, 0.0),
+        )
+        mock_doc.HandleToObject.return_value = mock_entity
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            result = adapter.get_entity_bounds("C3D4")
+
+            assert result["center"] == (0.0, 0.0, 0.0)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

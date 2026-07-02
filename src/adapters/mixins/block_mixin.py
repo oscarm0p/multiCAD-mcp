@@ -21,10 +21,16 @@ logger = logging.getLogger(__name__)
 # (obtained via IAcadEntity.ObjectID), as required by the \_ObjId Field code.
 # Field types that reference a source object (area, perimeter, length) require
 # a source_handle; date and filename are drawing/system-level fields and do not.
+#
+# NOTE: AcObjProp has no "Perimeter" property (confirmed live: it evaluates to
+# "####", AutoCAD's marker for an invalid field property). For closed shapes
+# (polylines, etc.) the "Length" property already returns the total/closed
+# length, i.e. the perimeter, so "perimeter" reuses the same property as
+# "length" and only exists as a more intuitive alias for callers.
 FIELD_TEMPLATES: Dict[str, str] = {
     "area": '%<\\AcObjProp Object(%<\\_ObjId {obj_id}>%).Area \\f "%lu2%pr2%ct8[m²]">%',
     "perimeter": (
-        '%<\\AcObjProp Object(%<\\_ObjId {obj_id}>%).Perimeter \\f "%lu2%pr2">%'
+        '%<\\AcObjProp Object(%<\\_ObjId {obj_id}>%).Length \\f "%lu2%pr2">%'
     ),
     "length": '%<\\AcObjProp Object(%<\\_ObjId {obj_id}>%).Length \\f "%lu2%pr2">%',
     "date": '%<\\AcVar Date \\f "M/d/yyyy">%',

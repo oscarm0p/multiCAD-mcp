@@ -1216,9 +1216,11 @@ class TestSetFieldAttr:
 
                 assert result["success"] is True
                 assert result["field_type"] == field_type
-                assert field_type.capitalize() in result["field_string"] or \
-                    "Perimeter" in result["field_string"] or \
-                    "Length" in result["field_string"]
+                # "perimeter" is an alias for "length": AcObjProp has no real
+                # "Perimeter" property (confirmed live: it evaluates to "####").
+                # For closed shapes, "Length" already returns the perimeter.
+                assert "Length" in result["field_string"]
+                assert "Perimeter" not in result["field_string"]
 
     def test_set_field_date_success_no_source_needed(self):
         """Test setting a date field does not require source_handle."""

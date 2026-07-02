@@ -1626,7 +1626,9 @@ class TestPlotLayout:
     """Test suite for FileMixin.plot_layout."""
 
     def test_plot_layout_success(self):
-        """Test successful plot activates the layout and calls PlotToFile."""
+        """Test successful plot activates the layout and calls PlotToFile
+        with just the output path, using the layout's own configured
+        plot device (no plot_config override by default)."""
         adapter = AutoCADAdapter("autocad")
 
         mock_doc = MagicMock()
@@ -1649,7 +1651,32 @@ class TestPlotLayout:
             assert result["path"] == "/out/sheets/Presentation1.pdf"
             assert mock_doc.ActiveLayout is mock_layout
             mock_plot.PlotToFile.assert_called_once_with(
-                "/out/sheets/Presentation1.pdf", "DWG To PDF.pc3"
+                "/out/sheets/Presentation1.pdf"
+            )
+
+    def test_plot_layout_with_explicit_plot_config(self):
+        """Test that an explicit plot_config is passed through to PlotToFile."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_layout = MagicMock()
+        mock_layout.Name = "Presentation1"
+        mock_doc.Layouts = [mock_layout]
+        mock_plot = MagicMock()
+        mock_doc.Plot = mock_plot
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc), \
+             patch.object(
+                 adapter, "resolve_export_path",
+                 return_value="/out/sheets/Presentation1.pdf",
+             ):
+
+            adapter.plot_layout(
+                "Presentation1", plot_config="DWG to PDF.pc5"
+            )
+
+            mock_plot.PlotToFile.assert_called_once_with(
+                "/out/sheets/Presentation1.pdf", "DWG to PDF.pc5"
             )
 
     def test_plot_layout_not_found(self):

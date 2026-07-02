@@ -240,7 +240,8 @@ def register_file_tools(mcp):
                 "save_changes" = true/false (default: false)
                 "layouts" lists paper space layout/presentation names (excludes Model)
                 "plot" exports a layout to PDF using its page setup (paper size,
-                    plot area, plot style) through the built-in PDF driver.
+                    plot area, plot style, and plot device already configured
+                    on that layout).
                     "filename" defaults to "{layout_name}.pdf", saved under the
                     configured output directory's "sheets" folder.
 

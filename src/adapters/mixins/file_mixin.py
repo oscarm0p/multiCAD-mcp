@@ -12,10 +12,13 @@ from core import get_config
 
 logger = logging.getLogger(__name__)
 
-# Built-in plot driver AutoCAD-family applications ship for PDF output.
-# Passed explicitly to PlotToFile so output is always a real PDF regardless
-# of what physical/virtual printer a layout's page setup currently targets.
-DEFAULT_PDF_PLOT_CONFIG = "DWG To PDF.pc3"
+# No plot_config override by default: use whatever plot device is already
+# configured in the layout's own page setup. The built-in PDF driver's exact
+# name/extension differs across AutoCAD-family applications (e.g. AutoCAD
+# ships "DWG To PDF.pc3", ZWCAD ships "DWG to PDF.pc5"), so hardcoding one
+# name isn't portable — and most real layouts already have PDF output
+# configured (or the caller can pass an explicit plot_config to override it).
+DEFAULT_PDF_PLOT_CONFIG = ""
 
 
 class FileMixin:
@@ -313,18 +316,20 @@ class FileMixin:
     ) -> Dict[str, Any]:
         """Plot (export) a paper space layout to a PDF file.
 
-        Activates the named layout and plots it via IAcadPlot.PlotToFile,
-        explicitly passing a PDF plot driver so the output is always a real
-        PDF file regardless of what device the layout's page setup currently
-        targets (a printer, a different PC3, etc.) — only the paper size /
-        plot area / plot style from the layout's page setup are used.
+        Activates the named layout and plots it via IAcadPlot.PlotToFile.
+        By default this uses whatever plot device is already configured in
+        the layout's own page setup (paper size, plot area, plot style, and
+        printer/plotter — visible in ZWCAD/AutoCAD's Plot dialog for that
+        layout). Pass plot_config to override it with a specific PC3/PC5
+        driver name instead (e.g. "DWG To PDF.pc3" on AutoCAD, "DWG to
+        PDF.pc5" on ZWCAD — the exact name varies by application/install).
 
         Args:
             layout_name: Name of the paper space layout/tab to plot
             filename: Output PDF filename (default: "{layout_name}.pdf",
                 saved to the configured output directory's "sheets" folder)
-            plot_config: PC3 plot configuration to plot through (default:
-                the built-in "DWG To PDF.pc3" driver)
+            plot_config: Optional PC3/PC5 plot configuration name to force.
+                Empty (default) uses the layout's already-configured device.
 
         Returns:
             Dictionary with keys:
@@ -367,7 +372,10 @@ class FileMixin:
             except Exception as e:
                 logger.debug(f"Could not set QuietErrorMode: {e}")
 
-            plot.PlotToFile(final_path, plot_config)
+            if plot_config:
+                plot.PlotToFile(final_path, plot_config)
+            else:
+                plot.PlotToFile(final_path)
 
             logger.info(f"Plotted layout '{layout_name}' to {final_path}")
             return {"success": True, "layout": layout_name, "path": final_path}

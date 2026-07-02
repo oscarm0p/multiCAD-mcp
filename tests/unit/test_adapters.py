@@ -3,6 +3,8 @@ Unit tests for CAD adapters.
 Tests adapter interface implementation and context managers.
 """
 
+import math
+
 import pytest
 from unittest.mock import MagicMock, patch, Mock, PropertyMock
 from src.adapters import AutoCADAdapter
@@ -1470,6 +1472,121 @@ class TestGetEntityBounds:
             result = adapter.get_entity_bounds("C3D4")
 
             assert result["center"] == (0.0, 0.0, 0.0)
+
+
+class TestAddDimension:
+    """Test suite for DrawingMixin.add_dimension (aligned vs. linear/rotated)."""
+
+    def test_default_uses_aligned_dimension(self):
+        """Test that the default dim_type creates an AcDbAlignedDimension."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_dim = MagicMock()
+        mock_dim.Handle = "D1"
+        mock_doc.ModelSpace.AddDimAligned.return_value = mock_dim
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            handle = adapter.add_dimension(
+                (0.0, 0.0, 0.0), (10.0, 0.0, 0.0), _skip_refresh=True
+            )
+
+            mock_doc.ModelSpace.AddDimAligned.assert_called_once()
+            mock_doc.ModelSpace.AddDimRotated.assert_not_called()
+            assert handle == "D1"
+
+    def test_linear_uses_rotated_dimension(self):
+        """Test that dim_type='linear' creates an AcDbRotatedDimension."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_dim = MagicMock()
+        mock_dim.Handle = "D2"
+        mock_doc.ModelSpace.AddDimRotated.return_value = mock_dim
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            handle = adapter.add_dimension(
+                (0.0, 0.0, 0.0),
+                (10.0, 0.0, 0.0),
+                dim_type="linear",
+                _skip_refresh=True,
+            )
+
+            mock_doc.ModelSpace.AddDimRotated.assert_called_once()
+            mock_doc.ModelSpace.AddDimAligned.assert_not_called()
+            # Horizontal segment -> rotation angle 0
+            call_args = mock_doc.ModelSpace.AddDimRotated.call_args[0]
+            assert call_args[3] == pytest.approx(0.0)
+            assert handle == "D2"
+
+    def test_rotated_alias_also_uses_rotated_dimension(self):
+        """Test that dim_type='rotated' is accepted as an alias for 'linear'."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_dim = MagicMock()
+        mock_dim.Handle = "D3"
+        mock_doc.ModelSpace.AddDimRotated.return_value = mock_dim
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            adapter.add_dimension(
+                (0.0, 0.0, 0.0),
+                (0.0, 10.0, 0.0),
+                dim_type="rotated",
+                _skip_refresh=True,
+            )
+
+            mock_doc.ModelSpace.AddDimRotated.assert_called_once()
+            # Vertical segment -> rotation angle pi/2
+            call_args = mock_doc.ModelSpace.AddDimRotated.call_args[0]
+            assert call_args[3] == pytest.approx(math.pi / 2)
+
+    def test_style_is_applied_when_provided(self):
+        """Test that the style name is set on the created dimension."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_dim = MagicMock()
+        mock_dim.Handle = "D4"
+        mock_doc.ModelSpace.AddDimRotated.return_value = mock_dim
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            adapter.add_dimension(
+                (0.0, 0.0, 0.0),
+                (10.0, 0.0, 0.0),
+                dim_type="linear",
+                style="R100",
+                _skip_refresh=True,
+            )
+
+            assert mock_dim.StyleName == "R100"
+
+    def test_style_failure_does_not_raise(self):
+        """Test that an invalid/missing style name is ignored, not fatal."""
+        adapter = AutoCADAdapter("autocad")
+
+        # Use a dedicated MagicMock subclass so the raising StyleName property
+        # is scoped to this mock only, not the shared global MagicMock class.
+        class _DimMock(MagicMock):
+            pass
+
+        mock_doc = MagicMock()
+        mock_dim = _DimMock()
+        mock_dim.Handle = "D5"
+        type(mock_dim).StyleName = PropertyMock(
+            side_effect=Exception("Style not found")
+        )
+        mock_doc.ModelSpace.AddDimAligned.return_value = mock_dim
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            handle = adapter.add_dimension(
+                (0.0, 0.0, 0.0),
+                (10.0, 0.0, 0.0),
+                style="DOES_NOT_EXIST",
+                _skip_refresh=True,
+            )
+
+            assert handle == "D5"
 
 
 if __name__ == "__main__":

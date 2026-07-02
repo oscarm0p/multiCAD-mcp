@@ -435,6 +435,8 @@ class DrawingMixin:
         layer: str = "0",
         color: str | int = "white",
         offset: float = 10.0,
+        dim_type: str = "aligned",
+        style: Optional[str] = None,
         _skip_refresh: bool = False,
     ) -> str:
         """Add a dimension annotation with optional offset from the edge.
@@ -446,6 +448,13 @@ class DrawingMixin:
             layer: Layer name
             color: Color name or index
             offset: Distance to offset the dimension line from the edge (default: 10.0)
+            dim_type: "aligned" (default, AcDbAlignedDimension — always parallel
+                to the start/end line) or "linear"/"rotated" (AcDbRotatedDimension
+                — the object type AutoCAD's DIMLINEAR command creates). For
+                "linear", the rotation angle is derived from the start/end
+                direction so the measured distance matches the segment length.
+            style: Dimension style name to apply (e.g. "R100"). Must already
+                exist in the drawing; silently ignored if it doesn't.
             _skip_refresh: Internal flag to skip view refresh (used for batch operations)
 
         Returns:
@@ -485,8 +494,24 @@ class DrawingMixin:
                 (start_pt[0] + offset, start_pt[1], start_pt[2])
             )
 
-        # Use aligned dimension with offset position
-        dim = document.ModelSpace.AddDimAligned(start_array, end_array, dim_position)
+        # Aligned dimensions are always parallel to the measured segment.
+        # Linear (rotated) dimensions are the object type AutoCAD's DIMLINEAR
+        # command creates; deriving the rotation from the segment direction
+        # keeps the measured distance equal to the segment length for any
+        # orientation, while still producing an AcDbRotatedDimension object.
+        if dim_type.lower() in ("linear", "rotated"):
+            rotation_rad = math.atan2(dy, dx) if length > 0 else 0.0
+            dim = document.ModelSpace.AddDimRotated(
+                start_array, end_array, dim_position, rotation_rad
+            )
+        else:
+            dim = document.ModelSpace.AddDimAligned(start_array, end_array, dim_position)
+
+        if style:
+            try:
+                dim.StyleName = style
+            except Exception as e:
+                logger.warning(f"Could not set dimension style '{style}': {e}")
 
         if text:
             dim.TextOverride = text

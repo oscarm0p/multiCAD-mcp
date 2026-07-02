@@ -86,6 +86,8 @@ ENTITY_FIELDS: Dict[str, FieldList] = {
         ("layer", False, "0"),
         ("text", False, None),
         ("offset", False, 10.0),
+        ("dim_type", False, "aligned"),
+        ("style", False, None),
     ],
     "leader": [
         ("points", True, None),  # semicolon-separated

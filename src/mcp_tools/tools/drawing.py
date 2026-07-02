@@ -267,12 +267,14 @@ def _draw_spline(spec: Dict[str, Any]) -> str:
 
 
 def _add_dimension(spec: Dict[str, Any]) -> str:
-    """Add a linear dimension between two points.
+    """Add a dimension between two points.
 
     Args:
         spec: Entity spec with keys: start (str), end (str),
             text (str, optional), layer (str, optional),
-            color (str, optional), offset (float, optional).
+            color (str, optional), offset (float, optional),
+            dim_type (str, optional: "aligned" or "linear"/"rotated"),
+            style (str, optional dimension style name, e.g. "R100").
 
     Returns:
         Entity handle string for the created dimension.
@@ -286,6 +288,8 @@ def _add_dimension(spec: Dict[str, Any]) -> str:
         spec.get("layer", "0"),
         spec.get("color", "white"),
         spec.get("offset", 10.0),
+        spec.get("dim_type", "aligned"),
+        spec.get("style"),
         _skip_refresh=True,
     )
 
@@ -454,7 +458,8 @@ def register_drawing_tools(mcp):
                 arc|center|radius|start|end                   → arc|0,0|5|0|90
                 polyline|points(;)|closed|color               → polyline|0,0;10,10;20,0|closed
                 spline|points(;)|closed|color                 → spline|0,0;5,10;10,0
-                dimension|start|end|color                     → dimension|0,0|10,0
+                dimension|start|end|color|layer|text|offset|dim_type|style
+                                                               → dimension|0,0|10,0|white|7.3_DIMLINEAR||10|linear|R100
                 leader|puntos|texto|altura|color|capa         → leader|0,0;10,10|Mi nota|2.5|red
                 leader|grupo1~~grupo2~~...|texto|altura|color → leader|0,0;10,10~~0,0;-10,10|Nota
 
@@ -484,6 +489,15 @@ def register_drawing_tools(mcp):
                 Coordinates: "x,y" or "x,y,z"
                 Points within group: semicolon-separated "10,10;50,50"
                 Multiple groups: double-tilde separated "g1~~g2"
+
+                IMPORTANT for Dimensions:
+                - "dim_type" = "aligned" (default, parallel to the start/end
+                  line) or "linear"/"rotated" (creates an AcDbRotatedDimension,
+                  the object type AutoCAD's DIMLINEAR command produces — use
+                  this when asked for a "linear"/"cota lineal" dimension, not
+                  "aligned"/"cota alineada").
+                - "style" = dimension style name to apply (must already exist
+                  in the drawing, e.g. "R100").
 
                 JSON format also supported for backwards compatibility.
 

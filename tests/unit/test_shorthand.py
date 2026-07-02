@@ -144,6 +144,16 @@ class TestDrawingShorthand:
         assert result["type"] == "dimension"
         assert result["start"] == "0,0"
         assert result["end"] == "10,0"
+        assert result["dim_type"] == "aligned"  # default
+
+    def test_dimension_linear_with_style(self):
+        """Test dimension with dim_type and style."""
+        result = parse_entity_shorthand(
+            "dimension|0,0|10,0|white|7.3_DIMLINEAR||10|linear|R100"
+        )
+        assert result["dim_type"] == "linear"
+        assert result["style"] == "R100"
+        assert result["layer"] == "7.3_DIMLINEAR"
 
     def test_unknown_type(self):
         """Test unknown entity type."""

@@ -805,9 +805,12 @@ class BlockMixin:
                     f"Failed to set field on attribute '{tag}': {e}",
                 )
 
-            # Force field evaluation and regen so the value shows immediately
+            # Force field evaluation and regen so the value shows immediately.
+            # "_ALL" (not "ALL") is required for locale independence: selection
+            # keywords, like command names, need the underscore prefix or they
+            # silently fail to match on non-English CAD locales.
             try:
-                document.SendCommand("_-UPDATEFIELD\nALL\n\n")
+                document.SendCommand("_-UPDATEFIELD\n_ALL\n\n")
             except Exception as e:
                 logger.debug(f"UPDATEFIELD command failed: {e}")
 

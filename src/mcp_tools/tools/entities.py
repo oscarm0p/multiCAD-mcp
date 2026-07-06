@@ -14,6 +14,7 @@ SHORTHAND FORMAT (one per line):
     copy|handles                  → copy|A1,B2
     delete|handles                → delete|A1,B2
     bounds|handle                 → bounds|A1B2
+    hatch|handle|pattern|scale|angle|color|layer → hatch|A1B2|SOLID
 """
 
 import json
@@ -299,6 +300,36 @@ def _bounds(spec: Dict[str, Any]) -> Dict[str, Any]:
     return {"success": True, **result}
 
 
+def _hatch(spec: Dict[str, Any]) -> Dict[str, Any]:
+    """Create an associative hatch bounded directly by an existing entity.
+
+    Args:
+        spec: Operation spec with keys: handle (str), pattern (str, optional,
+            default "SOLID"), scale (float, optional), angle (float, optional),
+            color (str, optional), layer (str, optional).
+
+    Returns:
+        Dict with keys: success (bool), handle (new hatch handle), source_handle,
+        pattern, layer, or error (str) on failure.
+    """
+    handle = spec["handle"]
+    pattern = spec.get("pattern", "SOLID")
+    scale = float(spec.get("scale", 1.0))
+    angle = float(spec.get("angle", 0.0))
+    color = spec.get("color", "byblock")
+    layer = spec.get("layer")
+
+    result = get_current_adapter().hatch_entity(
+        handle, pattern=pattern, scale=scale, angle=angle, color=color, layer=layer
+    )
+    if not result:
+        return {
+            "success": False,
+            "error": f"Could not create hatch on entity '{handle}'",
+        }
+    return result
+
+
 def _delete(spec: Dict[str, Any]) -> Dict[str, Any]:
     """Delete entities by handle.
 
@@ -334,6 +365,7 @@ ENTITY_DISPATCH: Dict[str, Tuple[Callable, List[str]]] = {
     "paste": (_paste, ["base_point"]),
     "delete": (_delete, ["handles"]),
     "bounds": (_bounds, ["handle"]),
+    "hatch": (_hatch, ["handle"]),
 }
 
 
@@ -383,18 +415,28 @@ def register_entity_tools(mcp):
                 paste|base_point              → paste|100,200
                 delete|handles                → delete|A1,B2
                 bounds|handle                 → bounds|A1B2
+                hatch|handle|pattern|scale|angle|color|layer → hatch|A1B2|SOLID
 
                 "handles" = comma-separated entity handles (e.g. "A1B2,C3D4")
                 "by" = "color", "layer", or "type"
                 "bounds" returns min_point, max_point, and center (bounding-box
                 midpoint) — a usable interior point for placing labels inside a
                 shape. Not guaranteed to fall inside concave/irregular shapes.
+                "hatch" creates a NEW hatch entity that is associative directly
+                to the existing entity at "handle" (uses it as the outer loop,
+                does not duplicate its geometry) — if that entity later moves
+                or is reshaped, the hatch updates with it. Call once per
+                boundary entity for independent hatches.
+                    "pattern" default "SOLID"; "scale"/"angle" default 1.0/0
+                    (ignored for SOLID); "color" default "byblock"; "layer"
+                    defaults to the boundary entity's own layer.
 
                 Example:
                     select|layer|walls
                     move|A1B2,C3D4|10|5
                     set_color|A1B2,C3D4|red
                     bounds|A1B2
+                    hatch|A1B2|SOLID||0|red
 
                 JSON format also supported for backwards compatibility.
 

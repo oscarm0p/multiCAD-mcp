@@ -1736,5 +1736,143 @@ class TestPlotLayout:
             assert "Plot device error" in result["error"]
 
 
+class TestHatchEntity:
+    """Test suite for DrawingMixin.hatch_entity (associative hatch on an entity)."""
+
+    def test_hatch_uses_existing_entity_as_boundary(self):
+        """Test that AppendOuterLoop is called with the existing entity, not a copy."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_boundary = MagicMock()
+        mock_boundary.Layer = "7.2_AREA USES"
+        mock_doc.HandleToObject.return_value = mock_boundary
+
+        mock_hatch = MagicMock()
+        mock_hatch.Handle = "H1"
+        mock_doc.ModelSpace.AddHatch.return_value = mock_hatch
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            result = adapter.hatch_entity("F915")
+
+            mock_doc.ModelSpace.AddHatch.assert_called_once_with(0, "SOLID", True)
+            mock_hatch.AppendOuterLoop.assert_called_once_with([mock_boundary])
+            mock_hatch.Evaluate.assert_called_once()
+
+            assert result["success"] is True
+            assert result["handle"] == "H1"
+            assert result["source_handle"] == "F915"
+            assert result["pattern"] == "SOLID"
+
+    def test_hatch_defaults_to_boundary_entity_layer(self):
+        """Test that the hatch's layer defaults to the boundary entity's own layer."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_boundary = MagicMock()
+        mock_boundary.Layer = "7.2_AREA USES"
+        mock_doc.HandleToObject.return_value = mock_boundary
+        mock_hatch = MagicMock()
+        mock_hatch.Handle = "H2"
+        mock_doc.ModelSpace.AddHatch.return_value = mock_hatch
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            result = adapter.hatch_entity("F91E")
+
+            assert result["layer"] == "7.2_AREA USES"
+
+    def test_hatch_explicit_layer_overrides_default(self):
+        """Test that an explicit layer argument overrides the boundary's own layer."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_boundary = MagicMock()
+        mock_boundary.Layer = "7.2_AREA USES"
+        mock_doc.HandleToObject.return_value = mock_boundary
+        mock_hatch = MagicMock()
+        mock_hatch.Handle = "H3"
+        mock_doc.ModelSpace.AddHatch.return_value = mock_hatch
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            result = adapter.hatch_entity("F91F", layer="HATCH_LAYER")
+
+            assert result["layer"] == "HATCH_LAYER"
+
+    def test_hatch_sets_pattern_scale_and_angle_for_non_solid(self):
+        """Test that PatternScale/PatternAngle are applied for non-SOLID patterns."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_boundary = MagicMock()
+        mock_boundary.Layer = "0"
+        mock_doc.HandleToObject.return_value = mock_boundary
+        mock_hatch = MagicMock()
+        mock_hatch.Handle = "H4"
+        mock_doc.ModelSpace.AddHatch.return_value = mock_hatch
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            adapter.hatch_entity("F920", pattern="ANSI31", scale=2.0, angle=45.0)
+
+            assert mock_hatch.PatternScale == 2.0
+            assert mock_hatch.PatternAngle == pytest.approx(math.radians(45.0))
+
+    def test_hatch_skips_pattern_scale_for_solid(self):
+        """Test that PatternScale/PatternAngle are not touched for SOLID pattern."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_boundary = MagicMock()
+        mock_boundary.Layer = "0"
+        mock_doc.HandleToObject.return_value = mock_boundary
+        mock_hatch = MagicMock()
+        mock_hatch.Handle = "H5"
+        mock_doc.ModelSpace.AddHatch.return_value = mock_hatch
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            adapter.hatch_entity("F921")
+
+            # PatternScale/PatternAngle untouched -> still MagicMock auto-attrs,
+            # i.e. AddHatch's return was not explicitly assigned real floats.
+            assert not isinstance(mock_hatch.PatternScale, float)
+
+    def test_hatch_boundary_not_found_returns_empty_dict(self):
+        """Test that a missing boundary entity returns {} instead of raising."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        mock_doc.HandleToObject.side_effect = Exception("Invalid handle")
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            result = adapter.hatch_entity("BADHANDLE")
+
+            assert result == {}
+
+    def test_hatch_independent_per_call(self):
+        """Test that hatching multiple boundaries creates independent hatch objects."""
+        adapter = AutoCADAdapter("autocad")
+
+        mock_doc = MagicMock()
+        boundary_1 = MagicMock()
+        boundary_1.Layer = "7.2_AREA USES"
+        boundary_2 = MagicMock()
+        boundary_2.Layer = "7.2_AREA USES"
+        mock_doc.HandleToObject.side_effect = [boundary_1, boundary_2]
+
+        hatch_1 = MagicMock()
+        hatch_1.Handle = "HA1"
+        hatch_2 = MagicMock()
+        hatch_2.Handle = "HA2"
+        mock_doc.ModelSpace.AddHatch.side_effect = [hatch_1, hatch_2]
+
+        with patch.object(adapter, "_get_document", return_value=mock_doc):
+            result_1 = adapter.hatch_entity("F915")
+            result_2 = adapter.hatch_entity("F91E")
+
+            assert result_1["handle"] == "HA1"
+            assert result_2["handle"] == "HA2"
+            hatch_1.AppendOuterLoop.assert_called_once_with([boundary_1])
+            hatch_2.AppendOuterLoop.assert_called_once_with([boundary_2])
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

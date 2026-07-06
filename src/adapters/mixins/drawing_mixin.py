@@ -6,7 +6,7 @@ Handles all drawing operations (lines, circles, arcs, polylines, text, dimension
 
 import logging
 import math
-from typing import List, Optional, TYPE_CHECKING, Any
+from typing import Dict, List, Optional, TYPE_CHECKING, Any
 
 from core import (
     CADInterface,
@@ -426,6 +426,80 @@ class DrawingMixin:
             False,  # hatch always refreshed in original
             f"Created hatch with pattern {pattern}",
         )
+
+    def hatch_entity(
+        self,
+        handle: str,
+        pattern: str = "SOLID",
+        scale: float = 1.0,
+        angle: float = 0.0,
+        color: str | int = "byblock",
+        layer: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Create an associative hatch bounded directly by an existing entity.
+
+        Unlike :meth:`draw_hatch` (which duplicates boundary points into a new,
+        invisible polyline), this uses the existing entity itself as the outer
+        loop via COM ``AddHatch`` + ``AppendOuterLoop``. The resulting hatch is
+        genuinely associative to that entity: if the boundary entity is later
+        moved, stretched, or resized, the hatch geometry updates with it.
+        Each call creates one independent hatch object tied to a single entity
+        (call once per boundary to hatch multiple shapes independently).
+
+        Args:
+            handle: Handle of the existing closed entity to use as the hatch
+                boundary (e.g. a closed LWPolyline/Polyline, circle, region).
+            pattern: Hatch pattern name (e.g. ``"SOLID"``, ``"ANSI31"``).
+                Default: SOLID.
+            scale: Hatch pattern scale factor (default: 1.0). Ignored for SOLID.
+            angle: Hatch pattern angle in degrees (default: 0.0). Ignored for SOLID.
+            color: Color name or ACI index (default: ``"byblock"``).
+            layer: Layer name for the hatch entity. Defaults to the boundary
+                entity's own layer when not given.
+
+        Returns:
+            Dict with keys: success (bool), handle (str, new hatch's handle),
+            source_handle (str), pattern (str), layer (str). Empty dict on failure.
+        """
+        try:
+            document = self._get_document("hatch_entity")
+            boundary_entity = document.HandleToObject(handle)
+
+            target_layer = layer if layer else str(boundary_entity.Layer)
+
+            hatch = document.ModelSpace.AddHatch(
+                0, pattern, True
+            )  # 0 = Normal, True = Associative
+            hatch.AppendOuterLoop([boundary_entity])
+            hatch.Evaluate()
+
+            if pattern.upper() != "SOLID":
+                try:
+                    hatch.PatternScale = scale
+                    hatch.PatternAngle = self._to_radians(angle)
+                except Exception as e:
+                    logger.debug(f"Could not set pattern scale/angle: {e}")
+
+            new_handle = self._finalize_entity(
+                hatch,
+                target_layer,
+                color,
+                0,
+                "hatch",
+                False,
+                f"Created associative hatch on entity {handle} (pattern={pattern})",
+            )
+
+            return {
+                "success": True,
+                "handle": new_handle,
+                "source_handle": handle,
+                "pattern": pattern,
+                "layer": target_layer,
+            }
+        except Exception as e:
+            logger.error(f"Failed to create hatch on entity '{handle}': {e}")
+            return {}
 
     def add_dimension(
         self,

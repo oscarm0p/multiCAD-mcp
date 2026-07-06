@@ -29,6 +29,7 @@ VALID_COLORS = [
     "dark_gray",
     "orange",
     "bylayer",
+    "byblock",
 ]
 
 # Common typos and aliases

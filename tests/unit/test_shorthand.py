@@ -301,6 +301,28 @@ class TestEntityOpShorthand:
         assert result["action"] == "bounds"
         assert result["handle"] == "A1B2"
 
+    def test_hatch_defaults(self):
+        """Test hatch with only a handle uses SOLID/1.0/0/byblock defaults."""
+        result = parse_entity_op_shorthand("hatch|F915")
+        assert result["action"] == "hatch"
+        assert result["handle"] == "F915"
+        assert result["pattern"] == "SOLID"
+        assert result["scale"] == 1.0
+        assert result["angle"] == 0.0
+        assert result["color"] == "byblock"
+        assert "layer" not in result
+
+    def test_hatch_explicit_fields(self):
+        """Test hatch with pattern/scale/angle/color/layer explicitly set."""
+        result = parse_entity_op_shorthand("hatch|F915|ANSI31|2|45|red|HATCH_LAYER")
+        assert result["action"] == "hatch"
+        assert result["handle"] == "F915"
+        assert result["pattern"] == "ANSI31"
+        assert result["scale"] == 2.0
+        assert result["angle"] == 45.0
+        assert result["color"] == "red"
+        assert result["layer"] == "HATCH_LAYER"
+
 
 class TestEntityOpsInput:
     """Tests for parse_entity_ops_input (multi-operation)."""

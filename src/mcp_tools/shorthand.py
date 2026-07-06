@@ -251,6 +251,14 @@ ENTITY_OP_FIELDS: Dict[str, FieldList] = {
     "bounds": [
         ("handle", True, None),
     ],
+    "hatch": [
+        ("handle", True, None),
+        ("pattern", False, "SOLID"),
+        ("scale", False, 1.0),
+        ("angle", False, 0.0),
+        ("color", False, "byblock"),
+        ("layer", False, None),
+    ],
 }
 
 
@@ -288,6 +296,7 @@ def parse_entity_op_shorthand(line: str) -> Dict[str, Any]:
                 "offset_y",
                 "angle",
                 "scale_factor",
+                "scale",
                 "center_x",
                 "center_y",
             ):

@@ -34,6 +34,8 @@ class DrawingMixin:
 
         def _points_to_variant_array(self, points: List[Point]) -> Any: ...
 
+        def _objects_to_variant_array(self, objects: List[Any]) -> Any: ...
+
         def _apply_properties(
             self, entity: Any, layer: str, color: str | int, lineweight: int = 0
         ) -> None: ...
@@ -414,7 +416,7 @@ class DrawingMixin:
         hatch = document.ModelSpace.AddHatch(
             0, pattern, True
         )  # 0 = Normal, True = Associative
-        hatch.AppendOuterLoop([boundary_polyline])
+        hatch.AppendOuterLoop(self._objects_to_variant_array([boundary_polyline]))
         hatch.Evaluate()
 
         return self._finalize_entity(
@@ -470,7 +472,7 @@ class DrawingMixin:
             hatch = document.ModelSpace.AddHatch(
                 0, pattern, True
             )  # 0 = Normal, True = Associative
-            hatch.AppendOuterLoop([boundary_entity])
+            hatch.AppendOuterLoop(self._objects_to_variant_array([boundary_entity]))
             hatch.Evaluate()
 
             if pattern.upper() != "SOLID":

@@ -1752,7 +1752,10 @@ class TestHatchEntity:
         mock_hatch.Handle = "H1"
         mock_doc.ModelSpace.AddHatch.return_value = mock_hatch
 
-        with patch.object(adapter, "_get_document", return_value=mock_doc):
+        with patch.object(adapter, "_get_document", return_value=mock_doc), \
+             patch.object(
+                 adapter, "_objects_to_variant_array", side_effect=lambda objs: objs
+             ):
             result = adapter.hatch_entity("F915")
 
             mock_doc.ModelSpace.AddHatch.assert_called_once_with(0, "SOLID", True)
@@ -1864,7 +1867,10 @@ class TestHatchEntity:
         hatch_2.Handle = "HA2"
         mock_doc.ModelSpace.AddHatch.side_effect = [hatch_1, hatch_2]
 
-        with patch.object(adapter, "_get_document", return_value=mock_doc):
+        with patch.object(adapter, "_get_document", return_value=mock_doc), \
+             patch.object(
+                 adapter, "_objects_to_variant_array", side_effect=lambda objs: objs
+             ):
             result_1 = adapter.hatch_entity("F915")
             result_2 = adapter.hatch_entity("F91E")
 

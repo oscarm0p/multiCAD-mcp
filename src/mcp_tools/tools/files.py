@@ -12,7 +12,7 @@ SHORTHAND FORMAT (one per line):
     list                          → list
     switch|drawing_name           → switch|floor_plan.dwg
     layouts                       → layouts
-    plot|layout_name|filename     → plot|Presentation1|Presentation1.pdf
+    plot|layout_name|filename|plot_config → plot|Presentation1|Presentation1.pdf
 """
 
 import json
@@ -170,14 +170,20 @@ def _plot(spec: Dict[str, Any]) -> Dict[str, Any]:
     """Plot (export) a paper space layout to PDF.
 
     Args:
-        spec: Operation spec with keys: layout_name (str), filename (str, optional).
+        spec: Operation spec with keys: layout_name (str), filename (str, optional),
+            plot_config (str, optional): PC3/PC5 plot device name to force, overriding
+            the layout's own configured device (needed when a layout has none set).
 
     Returns:
         Dict with keys: success (bool), layout (str), path (str) or error (str).
     """
     layout_name = spec["layout_name"]
     filename = spec.get("filename", "")
-    return get_current_adapter().plot_layout(layout_name, filename)
+    plot_config = spec.get("plot_config")
+    kwargs = {}
+    if plot_config:
+        kwargs["plot_config"] = plot_config
+    return get_current_adapter().plot_layout(layout_name, filename, **kwargs)
 
 
 # Dispatch table: action -> (handler, required_fields)
@@ -234,7 +240,8 @@ def register_file_tools(mcp):
                 list                          → list
                 switch|drawing_name           → switch|floor_plan.dwg
                 layouts                       → layouts
-                plot|layout_name|filename     → plot|Presentation1|Presentation1.pdf
+                plot|layout_name|filename|plot_config
+                    → plot|Presentation1|Presentation1.pdf
 
                 "format" = "dwg" (default), "dxf", "pdf"
                 "save_changes" = true/false (default: false)
@@ -244,6 +251,12 @@ def register_file_tools(mcp):
                     on that layout).
                     "filename" defaults to "{layout_name}.pdf", saved under the
                     configured output directory's "sheets" folder.
+                    "plot_config" (optional) forces a specific PC3/PC5 plot
+                        device, overriding the layout's own configured one —
+                        needed if that layout has no device set (e.g. a plot
+                        fails with a generic COM error and no override was
+                        given). Name varies by app: e.g. "DWG To PDF.pc3" on
+                        AutoCAD, "DWG to PDF.pc5" on ZWCAD.
 
                 Example:
                     save|backup.dwg
@@ -251,6 +264,7 @@ def register_file_tools(mcp):
                     switch|floor_plan.dwg
                     layouts
                     plot|Presentation1
+                    plot|Presentation2|Presentation2.pdf|DWG to PDF.pc5
 
                 JSON format also supported for backwards compatibility.
 

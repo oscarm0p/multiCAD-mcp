@@ -499,6 +499,7 @@ FILE_OP_FIELDS: Dict[str, FieldList] = {
     "plot": [
         ("layout_name", True, None),
         ("filename", False, None),
+        ("plot_config", False, None),
     ],
 }
 

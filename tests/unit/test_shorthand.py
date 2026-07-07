@@ -572,6 +572,13 @@ class TestFileOpShorthand:
         assert result["layout_name"] == "Presentation1"
         assert result["filename"] == "out.pdf"
 
+    def test_plot_with_plot_config(self):
+        """Test plot with an explicit plot_config override."""
+        result = parse_file_op_shorthand("plot|Presentation1|out.pdf|DWG to PDF.pc5")
+        assert result["layout_name"] == "Presentation1"
+        assert result["filename"] == "out.pdf"
+        assert result["plot_config"] == "DWG to PDF.pc5"
+
 
 # ========== Edge Cases ==========
 
